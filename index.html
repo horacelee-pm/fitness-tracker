@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fitness tracker</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><rect width='12' height='12' rx='2' fill='%231d4fc4'/><path d='M3 2v8M6 2v8M9 2v8' stroke='white'/></svg>">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <p id="fatal" class="fatal" role="alert" hidden></p>
+
+  <div id="user-bar" class="user-bar" hidden>
+    <div id="user-switch" class="user-switch" role="group" aria-label="Switch user"></div>
+    <button type="button" id="manage-users" class="quiet">Manage users</button>
+  </div>
+
+  <section id="users-view" hidden>
+    <h1 id="users-title" tabindex="-1">Users</h1>
+    <ul id="user-list" class="entries"></ul>
+    <form id="user-form" novalidate>
+      <label for="user-input">Add a user</label>
+      <div class="field-row">
+        <input id="user-input" class="text-input" autocomplete="off" maxlength="40" placeholder="Name" aria-describedby="user-error">
+        <button type="submit" class="primary">Add</button>
+      </div>
+      <p id="user-error" class="error" role="alert"></p>
+    </form>
+    <button type="button" id="users-done" class="quiet">Back to tracking</button>
+  </section>
+
+  <nav id="exercises" aria-label="Exercises" hidden></nav>
+
+  <section id="setup" hidden>
+    <h1 id="setup-title"></h1>
+    <form id="goal-form" novalidate>
+      <label for="name-input">Exercise</label>
+      <input id="name-input" class="text-input" autocomplete="off" maxlength="40" placeholder="Push-ups" aria-describedby="name-error">
+      <p id="name-error" class="error" role="alert"></p>
+
+      <label for="unit-input">Count in</label>
+      <select id="unit-input" class="text-input"></select>
+
+      <label for="goal-input" id="goal-label"></label>
+      <input id="goal-input" class="big-input" autocomplete="off" aria-describedby="goal-hint goal-error">
+      <p id="goal-hint" class="hint"></p>
+      <p id="goal-error" class="error" role="alert"></p>
+
+      <div class="form-actions">
+        <button type="submit" class="primary" id="goal-save"></button>
+        <button type="button" id="goal-cancel" class="quiet" hidden>Cancel</button>
+        <button type="button" id="delete-exercise" class="quiet danger" hidden>Delete exercise</button>
+      </div>
+    </form>
+  </section>
+
+  <div id="tracker" hidden>
+    <header>
+      <h1 id="title"></h1>
+      <p class="goal-line"><span id="goal-text"></span> <button type="button" id="edit-goal" class="quiet">Edit name or goal</button></p>
+    </header>
+
+    <div class="top">
+      <div>
+      <form id="log-form" novalidate>
+        <label for="reps-input" id="reps-label"></label>
+        <div class="field-row">
+          <input id="reps-input" class="big-input" autocomplete="off" placeholder="0" aria-describedby="today-line log-error">
+          <button type="submit" class="primary">Add</button>
+        </div>
+        <p id="log-error" class="error" role="alert"></p>
+        <p id="today-line" class="hint"></p>
+        <label class="date-label">Date <input type="date" id="date-input" required></label>
+      </form>
+      <ul id="day-entries" class="entries"></ul>
+      </div>
+
+      <dl class="stats">
+        <div><dt>Year to date</dt><dd id="ytd"></dd><dd class="note" id="ytd-note"></dd></div>
+        <div><dt>Remaining</dt><dd id="remaining"></dd><dd class="note" id="remaining-note"></dd></div>
+        <div><dt>Daily pace to hit goal</dt><dd id="pace"></dd><dd class="note" id="pace-note"></dd></div>
+      </dl>
+    </div>
+
+    <section aria-labelledby="chart-heading">
+      <div class="section-head">
+        <h2 id="chart-heading"></h2>
+        <div id="chart-views" class="views" role="group" aria-label="Group the chart by"></div>
+      </div>
+      <div class="chart">
+        <div id="chart-axis" class="chart-axis" aria-hidden="true"></div>
+        <div id="chart-plot" class="chart-plot" role="group" tabindex="0"></div>
+        <div id="chart-dates" class="chart-dates" aria-hidden="true"></div>
+      </div>
+      <p id="chart-key" class="hint chart-key"></p>
+      <p id="chart-spoken" class="visually-hidden" role="status"></p>
+    </section>
+
+    <section aria-labelledby="year-heading">
+      <div class="section-head">
+        <h2 id="year-heading">The year so far</h2>
+        <p id="mat-key" class="hint"></p>
+      </div>
+      <div id="mat" class="mat" role="img"></div>
+    </section>
+
+    <section aria-labelledby="log-heading">
+      <h2 id="log-heading">Log</h2>
+      <p id="log-empty" class="hint">Nothing logged yet. Add your first set above.</p>
+      <ul id="log" class="entries"></ul>
+      <button type="button" id="show-all" class="quiet" hidden></button>
+    </section>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+
+<script src="js/logic.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
