@@ -4,18 +4,16 @@ Set a yearly goal for any exercise, log what you do, and see the pace you need.
 
 ## Use it
 
-Open `index.html` in your browser. There is nothing to install.
+Open the site and enter the passcode, once in each browser.
 
 Use **Add exercise** to track something new, and **Edit name or goal** to rename it, change
 its goal or delete it. Reps and steps take whole numbers; minutes, hours and
 miles take up to 2 decimals.
 
 Each user has their own exercises, goals and log. Switch with the names at the top, and use
-**Manage users** to add, rename or delete people. There are no passwords: anyone using this
-browser can see and change every user.
-
-Data is saved in that browser only. Clearing its site data, or switching to another
-browser or computer, starts you from empty.
+**Manage users** to add, rename or delete people. Users are profiles, not logins: anyone with
+the passcode can see and change all of them. **Lock this browser**, on the same page, makes it
+ask for the passcode again.
 
 To fix a past day, click it in the year chart or pick its date. Its entries appear under
 the Add box, each with Edit and Delete.
@@ -36,6 +34,14 @@ the Add box, each with Edit and Delete.
 ## Files
 
 - `js/logic.js`: calculations
-- `js/store.js`: saving and loading (the part Supabase would replace)
+- `js/store.js`: saving and loading, in Supabase
+- `js/config.js`: which Supabase project to use
+- `js/vendor/supabase.js`: Supabase's library, version 2.121.0
+- `supabase/migrations/`: the database tables and access rules
 - `js/app.js`: the page
 - `tests/`: run with `node --test tests/*.test.js`
+
+## Passcode
+
+The app signs in to Supabase as one shared login, `shared@example.com`, whose password is the
+passcode. That login must also be listed in the `private.members` table; other logins see nothing.

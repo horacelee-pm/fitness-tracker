@@ -8,8 +8,6 @@
     minutes: { decimals: 2 },
     hours: { decimals: 2 },
     miles: { decimals: 2 },
-    // No longer offered, but an exercise already using it keeps working.
-    kilometers: { decimals: 2, retired: true },
   };
   const MAX_GOAL = 100000000;
   const MAX_AMOUNT = 1000000;
@@ -42,11 +40,13 @@
   let user = null; // whose progress is being shown
   let managing = false; // showing the Users view
   let editingUserId = null;
-  let exerciseCounts = {}; // by user id, for the Users view
   let exercises = []; // the current user's
   let current = null; // the exercise being shown
   let goal = null;
   let entries = [];
+  let wanted = {}; // { userId, exerciseId } being switched to, until it has loaded
+  let latestRefresh = 0;
+  let lastLoaded = 0;
   let form = null; // null, or { exercise } with exercise null when adding a new one
   let editingId = null;
   let editingIn = null; // which list the edit was opened from: 'day-entries' or 'log'
@@ -71,51 +71,84 @@
     return b;
   }
 
-  // Runs a storage action, then redraws. Returns false if it could not be completed.
+  function errorText(error) {
+    if (error.code === '23505') return 'That name is already in use. Choose a different one.';
+    return "Couldn't reach your data, so the last change may not be saved. Check your internet connection, then reload the page.";
+  }
+
+  // Runs a storage action, then reloads and redraws. Returns false if it could not be completed.
   async function run(action) {
     try {
-      await action();
+      await action?.();
       await refresh();
       return true;
     } catch (error) {
       console.error(error);
-      $('fatal').textContent = "Your browser couldn't read or save your data, so the last change may not be stored. Check that this page is allowed to store data and that storage isn't full, then reload.";
+      wanted = {};
+      $('loading').hidden = true;
+      if (!await store.isUnlocked()) { showLock(); return false; }
+      $('fatal').textContent = errorText(error);
       $('fatal').hidden = false;
       return false;
     }
   }
 
+  // Loads everything first and only then changes what is shown, so the screen and the
+  // exercise being added to always match. If a newer refresh has started, it takes over.
   async function refresh() {
+    const ticket = ++latestRefresh;
     const year = L.yearOf(today);
-    const wantedUser = user?.id ?? store.getLastUser();
-    users = await store.listUsers();
-    user = users.find((u) => u.id === wantedUser) ?? users[0];
-    const wanted = current?.id ?? store.getLastExercise(user.id);
-    exercises = await store.listExercises(user.id);
-    if (managing) {
-      const lists = await Promise.all(users.map((u) => store.listExercises(u.id)));
-      exerciseCounts = Object.fromEntries(users.map((u, i) => [u.id, lists[i].length]));
-    }
-    current = exercises.find((x) => x.id === wanted) ?? exercises[0] ?? null;
-    goal = current && await store.getGoal(current.id, year);
-    entries = current ? await store.listEntries(current.id, year) : [];
-    $('fatal').hidden = true;
+    const userId = wanted.userId ?? user?.id ?? store.getLastUser();
+    const nextUsers = await store.listUsers(year);
+    const nextUser = nextUsers.find((u) => u.id === userId) ?? nextUsers[0];
+    if (!nextUser) throw new Error('No users came back');
+    const exerciseId = wanted.exerciseId
+      ?? (nextUser.id === user?.id ? current?.id : null)
+      ?? store.getLastExercise(nextUser.id);
+    const next = nextUser.exercises.find((x) => x.id === exerciseId) ?? nextUser.exercises[0] ?? null;
+    const nextEntries = next ? await store.listEntries(next.id, year) : [];
+    if (ticket !== latestRefresh) return;
 
-    if (form?.exercise && form.exercise.id !== current?.id) form = null;
+    if (nextUser.id !== user?.id) selectedDate = today;
+    if (nextUser.id !== user?.id || next?.id !== current?.id) resetTracker();
+    wanted = {};
+    users = nextUsers;
+    user = nextUser;
+    exercises = user.exercises;
+    current = next;
+    goal = current?.goal ?? null;
+    entries = nextEntries;
+    lastLoaded = Date.now();
+    $('fatal').hidden = true;
+    $('loading').hidden = true;
+    $('lock').hidden = true;
+    $('app').hidden = false;
+
     if (!form && !goal) openForm(current); // first visit, or a new year
     render();
+  }
+
+  function showLock() {
+    latestRefresh++; // drop anything still loading
+    user = null;
+    current = null;
+    users = [];
+    entries = [];
+    managing = false;
+    resetTracker();
+    $('toast').replaceChildren();
+    $('app').hidden = true;
+    $('loading').hidden = true;
+    $('fatal').hidden = true;
+    $('lock').hidden = false;
+    document.title = 'Fitness tracker';
+    $('passcode-input').focus();
   }
 
   // Fills the form once on opening, so a redraw never overwrites what is being typed.
   function openForm(exercise) {
     form = { exercise };
     $('name-input').value = exercise?.name ?? '';
-    const units = Object.keys(UNITS).filter((unit) => !UNITS[unit].retired || unit === exercise?.unit);
-    $('unit-input').replaceChildren(...units.map((unit) => {
-      const option = el('option', '', unit[0].toUpperCase() + unit.slice(1));
-      option.value = unit;
-      return option;
-    }));
     $('unit-input').value = exercise?.unit ?? 'reps';
     $('goal-input').value = exercise && goal ? amount(goal.target) : '';
     $('name-error').textContent = '';
@@ -165,14 +198,9 @@
 
   async function showUser(next) {
     store.setLastUser(next.id);
-    if (next.id !== user.id) {
-      user = next;
-      current = null;
-      selectedDate = today;
-      resetTracker();
-    }
     managing = false;
-    await run(async () => {});
+    wanted = { userId: next.id };
+    await run();
     $('user-switch').querySelector('[aria-pressed="true"]')?.focus();
   }
 
@@ -181,7 +209,7 @@
   }
 
   function viewUserRow(u) {
-    const count = exerciseCounts[u.id] || 0;
+    const count = u.exercises.length;
     const row = el('li');
     row.append(
       el('span', 'when', u.name),
@@ -223,15 +251,7 @@
 
   async function deleteUser(u) {
     if (!window.confirm(`Delete ${u.name}, their exercises and everything logged for them? This can't be undone.`)) return;
-    const deleted = await run(async () => {
-      await store.deleteUser(u.id);
-      if (u.id === user.id) {
-        user = null;
-        current = null;
-        selectedDate = today;
-        resetTracker();
-      }
-    });
+    const deleted = await run(() => store.deleteUser(u.id));
     if (!deleted) return;
     store.setLastUser(user.id);
     toast(`Deleted ${u.name}`);
@@ -263,10 +283,10 @@
   }
 
   async function showExercise(exercise) {
-    current = exercise;
     store.setLastExercise(user.id, exercise.id);
-    resetTracker();
-    await run(async () => {});
+    if (exercise.id === current?.id) resetTracker(); // leaves the add form
+    wanted = { userId: user.id, exerciseId: exercise.id };
+    await run();
     $('exercises').querySelector('[aria-current]')?.focus();
   }
 
@@ -523,12 +543,48 @@
     render();
   }
 
-  $('manage-users').addEventListener('click', async () => {
+  // Turns the button off while saving, so a second press cannot save twice.
+  function onSubmit(id, handler) {
+    const submit = $(id).querySelector('[type="submit"]');
+    $(id).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = true;
+      try { await handler(); } finally { submit.disabled = false; }
+    });
+  }
+
+  onSubmit('lock-form', async () => {
+    const passcode = $('passcode-input').value;
+    $('passcode-error').textContent = '';
+    try {
+      if (!passcode) $('passcode-error').textContent = 'Enter the passcode.';
+      else if (!await store.unlock(passcode)) $('passcode-error').textContent = "That passcode isn't right. Try again.";
+    } catch (error) {
+      console.error(error);
+      $('passcode-error').textContent = error.code === 'over_request_rate_limit'
+        ? 'Too many tries. Wait a few minutes, then try again.'
+        : "Couldn't check the passcode. Check your internet connection, then try again.";
+    }
+    if ($('passcode-error').textContent) { $('passcode-input').select(); return; }
+    $('passcode-input').value = '';
+    await run();
+  });
+
+  $('lock-browser').addEventListener('click', async () => { await store.lock(); showLock(); });
+
+  $('unit-input').append(...Object.keys(UNITS).map((unit) => {
+    const option = el('option', '', unit[0].toUpperCase() + unit.slice(1));
+    option.value = unit;
+    return option;
+  }));
+
+  $('manage-users').addEventListener('click', () => {
     managing = true;
     editingUserId = null;
     $('user-input').value = '';
     $('user-error').textContent = '';
-    await run(async () => {});
+    render();
     $('users-title').focus();
   });
 
@@ -536,8 +592,7 @@
 
   $('user-input').addEventListener('input', () => { $('user-error').textContent = ''; });
 
-  $('user-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit('user-form', async () => {
     const name = cleanName($('user-input').value);
     $('user-error').textContent = userNameProblem(name);
     if ($('user-error').textContent) { $('user-input').focus(); return; }
@@ -557,8 +612,7 @@
     return same ? `You already have ${same.name}. Use a different name.` : '';
   }
 
-  $('goal-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit('goal-form', async () => {
     const name = cleanName($('name-input').value);
     const unit = $('unit-input').value;
     const target = parseFor($('goal-input').value, MAX_GOAL, unit);
@@ -570,10 +624,10 @@
     const isNew = !form.exercise;
     const userId = user.id;
     const saved = await run(async () => {
-      current = await store.saveExercise({ id: form.exercise?.id, userId, name, unit }, L.yearOf(today), target);
-      store.setLastExercise(userId, current.id);
-      if (isNew) resetTracker();
-      form = null;
+      const id = await store.saveExercise({ id: form.exercise?.id, userId, name, unit }, L.yearOf(today), target);
+      store.setLastExercise(userId, id);
+      if (isNew) wanted = { userId, exerciseId: id };
+      else form = null;
     });
     if (saved) $('reps-input').focus();
   });
@@ -585,18 +639,14 @@
   $('delete-exercise').addEventListener('click', async () => {
     const { exercise } = form;
     if (!window.confirm(`Delete ${exercise.name}, its goals and everything logged for it? This can't be undone.`)) return;
-    const deleted = await run(async () => {
-      await store.deleteExercise(exercise.id);
-      form = null;
-      current = null;
-    });
+    const deleted = await run(() => store.deleteExercise(exercise.id));
     if (deleted) toast(`Deleted ${exercise.name}`);
   });
 
-  $('log-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  onSubmit('log-form', async () => {
     checkForNewDay();
-    const reps = parseFor($('reps-input').value, MAX_AMOUNT, current.unit);
+    const typed = $('reps-input').value;
+    const reps = parseFor(typed, MAX_AMOUNT, current.unit);
     $('log-error').textContent = reps ? '' : amountError(MAX_AMOUNT, current.unit);
     if (!reps) { $('reps-input').focus(); return; }
     const date = selectedDate;
@@ -607,7 +657,7 @@
       selectedDate = today;
     });
     if (!saved) return;
-    $('reps-input').value = '';
+    if ($('reps-input').value === typed) $('reps-input').value = '';
     $('reps-input').focus();
     toast(`Added ${amount(reps)} for ${date === today ? 'today' : longDate(date)}`, () => run(() => store.deleteEntry(entry.id)));
   });
@@ -661,11 +711,18 @@
     today = now;
     return true;
   }
-  const refreshIfNewDay = () => { if (checkForNewDay()) run(async () => {}); };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshIfNewDay(); });
-  window.addEventListener('focus', refreshIfNewDay);
-  setInterval(refreshIfNewDay, 60000);
 
-  store.onChange(() => run(async () => {}));
-  run(async () => {});
+  // Picks up changes made on other devices when coming back to this page. Leaves an
+  // open edit alone, because redrawing would lose what has been typed.
+  function refreshOnReturn() {
+    if (document.hidden || !user) return;
+    const editing = editingId !== null || editingUserId !== null;
+    if (checkForNewDay() || (!editing && Date.now() - lastLoaded > 5000)) run();
+  }
+  document.addEventListener('visibilitychange', refreshOnReturn);
+  window.addEventListener('focus', refreshOnReturn);
+  setInterval(() => { if (user && checkForNewDay()) run(); }, 60000);
+
+  store.onLocked(showLock);
+  store.isUnlocked().then((unlocked) => (unlocked ? run() : showLock()));
 })();

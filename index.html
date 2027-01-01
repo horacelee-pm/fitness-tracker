@@ -11,6 +11,22 @@
 <main>
   <p id="fatal" class="fatal" role="alert" hidden></p>
 
+  <p id="loading" class="hint">Loading…</p>
+
+  <section id="lock" hidden>
+    <h1>Fitness tracker</h1>
+    <form id="lock-form" novalidate>
+      <label for="passcode-input">Passcode</label>
+      <div class="field-row">
+        <input id="passcode-input" class="text-input" type="password" autocomplete="current-password" aria-describedby="passcode-error">
+        <button type="submit" class="primary">Unlock</button>
+      </div>
+      <p id="passcode-error" class="error" role="alert"></p>
+      <p class="hint">You only need to enter it once in each browser.</p>
+    </form>
+  </section>
+
+  <div id="app" hidden>
   <div id="user-bar" class="user-bar" hidden>
     <div id="user-switch" class="user-switch" role="group" aria-label="Switch user"></div>
     <button type="button" id="manage-users" class="quiet">Manage users</button>
@@ -27,7 +43,10 @@
       </div>
       <p id="user-error" class="error" role="alert"></p>
     </form>
-    <button type="button" id="users-done" class="quiet">Back to tracking</button>
+    <div class="form-actions">
+      <button type="button" id="users-done" class="quiet">Back to tracking</button>
+      <button type="button" id="lock-browser" class="quiet">Lock this browser</button>
+    </div>
   </section>
 
   <nav id="exercises" aria-label="Exercises" hidden></nav>
@@ -112,10 +131,13 @@
       <button type="button" id="show-all" class="quiet" hidden></button>
     </section>
   </div>
+  </div>
 </main>
 <div id="toast" role="status"></div>
 
 <script src="js/logic.js"></script>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/config.js"></script>
 <script src="js/store.js"></script>
 <script src="js/app.js"></script>
 </body>
