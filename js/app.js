@@ -141,7 +141,6 @@
     $('loading').hidden = true;
     $('fatal').hidden = true;
     $('lock').hidden = false;
-    document.title = 'Fitness tracker';
     $('passcode-input').focus();
   }
 
@@ -161,7 +160,6 @@
     $('users-view').hidden = !managing;
     $('setup').hidden = managing || !form;
     $('tracker').hidden = managing || Boolean(form);
-    document.title = managing || form ? 'Fitness tracker' : `${current.name}, ${user.name}`;
     if (managing) return renderUsers();
     if (form) return renderSetup();
 
